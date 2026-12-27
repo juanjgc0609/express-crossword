@@ -1,7 +1,6 @@
 let crossword   = null;         
 let currentWord = null;         
 let validated   = {};
-let correctCount = 0;
 
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-new-game').addEventListener('click', init);
@@ -20,14 +19,14 @@ async function init() {
       body:    JSON.stringify({ size: 21, wordCount }),
     });
     if (!genRes.ok) throw new Error('Error al generar');
+    const { id } = await genRes.json();
 
-    const dataRes = await fetch('/api/crossword');
+    const dataRes = await fetch(`/api/crossword?id=${encodeURIComponent(id)}`);
     if (!dataRes.ok) throw new Error('Error al cargar');
     crossword = await dataRes.json();
 
     currentWord  = null;
     validated    = {};
-    correctCount = 0;
 
     renderBoard();
     renderClues();
@@ -229,16 +228,21 @@ function handleInput(e) {
   const r = parseInt(e.target.dataset.row);
   const c = parseInt(e.target.dataset.col);
 
-  if (currentWord) {
-    getWordCells(currentWord.number, currentWord.direction).forEach(({ r: wr, c: wc }) => {
+  // La letra cambiada pertenece a la palabra horizontal y a la vertical que cruzan la celda:
+  // las dos dejan de estar validadas.
+  const cell = crossword.grid[r][c];
+  [['across', cell.acrossRef], ['down', cell.downRef]].forEach(([direction, number]) => {
+    if (!number) return;
+    getWordCells(number, direction).forEach(({ r: wr, c: wc }) => {
       removeCellState(wr, wc, ['correct', 'incorrect']);
     });
-    const key = wordKey(currentWord.number, currentWord.direction);
+    const key = wordKey(number, direction);
     if (validated[key] !== undefined) {
       delete validated[key];
-      updateClueItem(currentWord.number, currentWord.direction, null);
+      updateClueItem(number, direction, null);
     }
-  }
+  });
+  updateScoreBar();
 
   if (e.target.value) moveNext(r, c);
   checkWordComplete();
@@ -308,7 +312,8 @@ function checkWordComplete() {
   if (!clue) return;
 
   const answer = getWordAnswer(number, direction);
-  if (answer.length === clue.length && !answer.includes('')) {
+  // Las celdas vacías no aportan letras, así que la palabra está completa cuando su largo coincide.
+  if (answer.length === clue.length) {
     validateWord(number, direction, answer);
   }
 }
@@ -321,7 +326,7 @@ async function validateWord(number, direction, answer) {
     const res = await fetch('/api/crossword/validate', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ word: answer, direction, number }),
+      body:    JSON.stringify({ id: crossword.id, word: answer, direction, number }),
     });
     const data = await res.json();
 
@@ -330,7 +335,6 @@ async function validateWord(number, direction, answer) {
     updateClueItem(number, direction, data.correct);
 
     if (data.correct) {
-      correctCount++;
       showFeedback(`✓ ¡Correcto! — ${getClue(number, direction)?.clue || ''}`, 'ok', 2500);
     } else {
       showFeedback(`✗ Incorrecto, intenta de nuevo (${data.length} letras)`, 'err', 2500);
