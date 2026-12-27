@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crucigrama — Taller 3</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+
+    <!-- ── Cabecera ─────────────────────────────────────────────────────────── -->
+    <header class="header">
+      <div class="header-inner">
+        <div class="title-block">
+          <span class="eyebrow">Taller 3 · Programación Web</span>
+          <h1 class="title">Crucigrama</h1>
+        </div>
+        <div class="controls">
+          <select id="difficulty" class="select">
+            <option value="8">Fácil — 8 palabras</option>
+            <option value="12" selected>Medio — 12 palabras</option>
+            <option value="16">Difícil — 16 palabras</option>
+          </select>
+          <button id="btn-new-game" class="btn">Nuevo Juego</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ── Cargando ──────────────────────────────────────────────────────────── -->
+    <div id="loading" class="loading hidden">
+      <div class="spinner"></div>
+      <p class="loading-text">Generando crucigrama…</p>
+    </div>
+
+    <!-- ── Área principal ───────────────────────────────────────────────────── -->
+    <main id="game-area" class="game-area hidden">
+
+      <!-- Tablero -->
+      <section class="board-section">
+        <div id="board-wrap">
+          <div id="board"></div>
+        </div>
+
+        <!-- Pista activa (mobile / tablet) -->
+        <div id="active-clue-bar" class="active-clue-bar">
+          <span id="active-clue-num" class="acb-num"></span>
+          <span id="active-clue-text" class="acb-text">Haz clic en una pista o celda para comenzar.</span>
+        </div>
+
+        <!-- Feedback de validación -->
+        <div id="feedback" class="feedback hidden"></div>
+      </section>
+
+      <!-- Panel de pistas -->
+      <aside class="clues-panel">
+        <div class="clues-group">
+          <h2 class="clues-heading">
+            <span class="ch-arrow">→</span> Horizontales
+          </h2>
+          <ul id="clues-across" class="clues-list"></ul>
+        </div>
+        <div class="clues-group">
+          <h2 class="clues-heading">
+            <span class="ch-arrow">↓</span> Verticales
+          </h2>
+          <ul id="clues-down" class="clues-list"></ul>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ── Barra de progreso ─────────────────────────────────────────────────── -->
+    <footer id="score-bar" class="score-bar hidden">
+      <div class="score-inner">
+        <div id="progress-track" class="progress-track">
+          <div id="progress-fill" class="progress-fill"></div>
+        </div>
+        <span id="score-text" class="score-text">0 / 0 palabras</span>
+      </div>
+    </footer>
+
+  </div><!-- .app -->
+
+  <script src="app.js"></script>
+</body>
+</html>
