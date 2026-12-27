@@ -15,6 +15,10 @@ app.get('*', (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-app.listen(PORT, () => {
-  console.log(`\n  ✦ Crossword server running → http://localhost:${PORT}\n`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`\n  ✦ Crossword server running → http://localhost:${PORT}\n`);
+  });
+}
+
+module.exports = app;

@@ -1,3 +1,4 @@
+const crypto  = require('crypto');
 const express = require('express');
 const router  = express.Router();
 
@@ -35,6 +36,15 @@ const WORD_POOL = [
 ];
 
 
+function shuffle(items) {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
 function createGrid(size) {
   return Array.from({ length: size }, () => Array(size).fill(null));
 }
@@ -51,6 +61,8 @@ function canPlace(grid, word, row, col, dir, size) {
       const cell = grid[row][col + i];
       if (cell !== null) {
         if (cell !== word[i]) return false; // conflicto de letra
+        // dos letras seguidas ya ocupadas son otra palabra horizontal: no se puede superponer
+        if (i + 1 < len && grid[row][col + i + 1] !== null) return false;
       } else {
         if (row > 0       && grid[row - 1][col + i] !== null) return false;
         if (row < size - 1 && grid[row + 1][col + i] !== null) return false;
@@ -65,6 +77,7 @@ function canPlace(grid, word, row, col, dir, size) {
       const cell = grid[row + i][col];
       if (cell !== null) {
         if (cell !== word[i]) return false;
+        if (i + 1 < len && grid[row + i + 1][col] !== null) return false;
       } else {
         if (col > 0       && grid[row + i][col - 1] !== null) return false;
         if (col < size - 1 && grid[row + i][col + 1] !== null) return false;
@@ -110,7 +123,7 @@ function trimGrid(grid, size, words) {
 
 
 function generateCrossword(wordCount = 10, gridSize = 21) {
-  const shuffled = [...WORD_POOL].sort(() => Math.random() - 0.5);
+  const shuffled = shuffle(WORD_POOL);
   const pool     = shuffled.slice(0, Math.min(wordCount + 15, shuffled.length));
 
   const grid   = createGrid(gridSize);
@@ -127,7 +140,7 @@ function generateCrossword(wordCount = 10, gridSize = 21) {
     const word    = wordObj.word;
     let   done    = false;
 
-    const candidates = [...placed].sort(() => Math.random() - 0.5);
+    const candidates = shuffle(placed);
 
     outer:
     for (const pw of candidates) {
@@ -213,7 +226,33 @@ function generateCrossword(wordCount = 10, gridSize = 21) {
   return { rows, cols, gridStructure, clues, numberedWords };
 }
 
-let state = null;
+const MAX_STORED_PUZZLES = 200;
+const puzzles = new Map();
+let latestId = null;
+
+function storePuzzle(puzzle) {
+  const id = crypto.randomUUID();
+  puzzles.set(id, puzzle);
+  latestId = id;
+  while (puzzles.size > MAX_STORED_PUZZLES) {
+    puzzles.delete(puzzles.keys().next().value);
+  }
+  return id;
+}
+
+// Sin id se usa el último crucigrama generado, como en la versión original de la API.
+function findPuzzle(id) {
+  const key = id === undefined || id === null || id === '' ? latestId : String(id);
+  return key !== null && puzzles.has(key) ? { id: key, puzzle: puzzles.get(key) } : null;
+}
+
+function normaliseAnswer(word) {
+  return word
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/\s+/g, '');
+}
 
 
 router.post('/generate', (req, res) => {
@@ -222,14 +261,16 @@ router.post('/generate', (req, res) => {
     const safeSize  = Math.max(15, Math.min(25, parseInt(size)      || 21));
     const safeCount = Math.max(5,  Math.min(20, parseInt(wordCount) || 10));
 
-    state = generateCrossword(safeCount, safeSize);
+    const puzzle = generateCrossword(safeCount, safeSize);
+    const id     = storePuzzle(puzzle);
 
-    const total = state.clues.across.length + state.clues.down.length;
+    const total = puzzle.clues.across.length + puzzle.clues.down.length;
     res.json({
       success: true,
+      id,
       message: `Crucigrama generado con ${total} palabras ` +
-               `(${state.clues.across.length} horizontales, ${state.clues.down.length} verticales)`,
-      dimensions: { rows: state.rows, cols: state.cols },
+               `(${puzzle.clues.across.length} horizontales, ${puzzle.clues.down.length} verticales)`,
+      dimensions: { rows: puzzle.rows, cols: puzzle.cols },
     });
   } catch (err) {
     console.error('Error generating crossword:', err);
@@ -238,29 +279,31 @@ router.post('/generate', (req, res) => {
 });
 
 
-router.get('/', (_req, res) => {
-  if (!state) {
-    return res.status(404).json({ error: 'No hay crucigrama generado. Llame primero a POST /generate.' });
+router.get('/', (req, res) => {
+  const found = findPuzzle(req.query.id);
+  if (!found) {
+    return res.status(404).json({ error: 'No hay crucigrama generado con ese id. Llame primero a POST /generate.' });
   }
-  const { rows, cols, gridStructure, clues } = state;
-  res.json({ rows, cols, grid: gridStructure, clues });
+  const { rows, cols, gridStructure, clues } = found.puzzle;
+  res.json({ id: found.id, rows, cols, grid: gridStructure, clues });
 });
 
 router.post('/validate', (req, res) => {
-  if (!state) {
-    return res.status(404).json({ error: 'No hay crucigrama generado.' });
+  const { id, word, direction, number } = req.body || {};
+
+  const found = findPuzzle(id);
+  if (!found) {
+    return res.status(404).json({ error: 'No hay crucigrama generado con ese id.' });
   }
 
-  const { word, direction, number } = req.body || {};
-
-  if (!word || !direction || number === undefined) {
-    return res.status(400).json({ error: 'Se requieren los campos: word, direction, number.' });
+  if (typeof word !== 'string' || !word.trim() || !direction || number === undefined) {
+    return res.status(400).json({ error: 'Se requieren los campos: word (texto), direction, number.' });
   }
   if (!['across', 'down'].includes(direction)) {
     return res.status(400).json({ error: 'direction debe ser "across" o "down".' });
   }
 
-  const target = state.numberedWords.find(
+  const target = found.puzzle.numberedWords.find(
     w => w.number === parseInt(number) && w.direction === direction
   );
 
@@ -268,10 +311,18 @@ router.post('/validate', (req, res) => {
     return res.status(404).json({ error: `Palabra ${number} (${direction}) no encontrada en el crucigrama.` });
   }
 
-  const normalised = word.toUpperCase().trim().replace(/\s+/g, '');
-  const correct    = target.word === normalised;
+  const correct = target.word === normaliseAnswer(word);
 
   res.json({ correct, length: target.word.length });
 });
 
+// Solo para pruebas: respuestas de un crucigrama guardado.
+function lookupAnswer(id) {
+  const found = findPuzzle(id);
+  return found ? found.puzzle.numberedWords.map(({ word, direction, number }) => ({ word, direction, number })) : [];
+}
+
 module.exports = router;
+module.exports.generateCrossword = generateCrossword;
+module.exports.canPlace = canPlace;
+module.exports.lookupAnswer = lookupAnswer;
