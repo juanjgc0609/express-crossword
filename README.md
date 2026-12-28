@@ -2,7 +2,7 @@
 
 Crossword web game. An Express server generates the puzzle and validates the answers, and the page is plain HTML, CSS and JavaScript.
 
-Workshop 3 of Computación en Internet I, Universidad Icesi, 2026-1. Individual work by Juan José Gordillo.
+Author: Juan José Gordillo.
 
 ## Run
 
